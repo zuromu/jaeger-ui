@@ -160,6 +160,44 @@ export function validateDurationFields(value: string | null | undefined): Valida
       };
 }
 
+const DURATION_UNIT_MICROSECONDS: Record<string, number> = {
+  us: 1,
+  ms: 1000,
+  s: 1000 * 1000,
+  m: 60 * 1000 * 1000,
+  h: 60 * 60 * 1000 * 1000,
+};
+
+export function parseDurationToMicroseconds(value: string | null | undefined): number | undefined {
+  if (!value || validateDurationFields(value)) return undefined;
+  let total = 0;
+  for (const [, amount, unit] of value.matchAll(/(\d+(?:\.\d*)?|\.\d+)\s*(us|ms|s|m|h)/g)) {
+    total += Number(amount) * DURATION_UNIT_MICROSECONDS[unit];
+  }
+  return total;
+}
+
+export function getTimeRangeError(fields: Partial<ISearchFormFields>): string | undefined {
+  if (fields.lookback !== 'custom') return undefined;
+  const { start, end } = getUnixTimeStampInMSFromForm({
+    startDate: fields.startDate || '',
+    startDateTime: fields.startDateTime || '',
+    endDate: fields.endDate || '',
+    endDateTime: fields.endDateTime || '',
+  });
+  const startTime = Number(start);
+  const endTime = Number(end);
+  if (!Number.isFinite(startTime) || !Number.isFinite(endTime)) return undefined;
+  return endTime > startTime ? undefined : 'End time must be after start time';
+}
+
+export function getDurationRangeError(fields: Partial<ISearchFormFields>): string | undefined {
+  const min = parseDurationToMicroseconds(fields.minDuration);
+  const max = parseDurationToMicroseconds(fields.maxDuration);
+  if (min === undefined || max === undefined || min <= max) return undefined;
+  return 'Min Duration must be less than Max Duration';
+}
+
 interface QueryParams {
   start?: string;
   end?: string;
@@ -391,6 +429,7 @@ export const SearchFormImpl: React.FC<ISearchFormImplProps> = ({
   const handleSubmit = useCallback(
     (e: React.FormEvent<HTMLFormElement>) => {
       e.preventDefault();
+      if (getTimeRangeError(formData) || getDurationRangeError(formData)) return;
       const fields = formData as ISearchFormFields;
       const url = submitFormHandler(fields, searchAdjustEndTime, adjustTimeEnabled);
       clearUploadedTraces();
@@ -410,6 +449,8 @@ export const SearchFormImpl: React.FC<ISearchFormImplProps> = ({
   const tz = selectedLookback === 'custom' ? new Date().toTimeString().replace(/^.*?GMT/, 'UTC') : null;
   const invalidDuration =
     validateDurationFields(formData.minDuration) || validateDurationFields(formData.maxDuration);
+  const timeRangeError = getTimeRangeError(formData);
+  const durationRangeError = getDurationRangeError(formData);
 
   if (isLoadingServices && services.length === 0 && !servicesError) {
     return <LoadingIndicator />;
@@ -642,6 +683,8 @@ export const SearchFormImpl: React.FC<ISearchFormImplProps> = ({
 
         <FormItem
           key="end"
+          validateStatus={timeRangeError ? 'error' : undefined}
+          help={timeRangeError}
           label={
             <div>
               End Time{' '}
@@ -693,7 +736,11 @@ export const SearchFormImpl: React.FC<ISearchFormImplProps> = ({
         </Col>
 
         <Col className="gutter-row" span={12}>
-          <FormItem label="Max Duration">
+          <FormItem
+            label="Max Duration"
+            validateStatus={durationRangeError ? 'error' : undefined}
+            help={durationRangeError}
+          >
             <ValidatedFormField
               name="maxDuration"
               value={formData.maxDuration}
@@ -727,7 +774,14 @@ export const SearchFormImpl: React.FC<ISearchFormImplProps> = ({
       <Button
         htmlType="submit"
         className="SearchForm--submit"
-        disabled={submitting || noSelectedService || invalid || invalidDuration !== undefined}
+        disabled={
+          submitting ||
+          noSelectedService ||
+          invalid ||
+          invalidDuration !== undefined ||
+          timeRangeError !== undefined ||
+          durationRangeError !== undefined
+        }
         data-test={markers.SUBMIT_BTN}
       >
         Find Traces

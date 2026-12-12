@@ -637,6 +637,72 @@ describe('<SearchForm>', () => {
     }
   });
 
+  it('disables the submit button and explains when the end time is before the start time', () => {
+    const { container } = renderForm(
+      <SearchForm
+        key="time-range-invalid"
+        {...defaultProps}
+        initialValues={{
+          service: 'svcA',
+          lookback: 'custom',
+          startDate: '2020-01-02',
+          startDateTime: '00:00',
+          endDate: '2020-01-01',
+          endDateTime: '00:00',
+        }}
+      />
+    );
+
+    expect(screen.getByText('End time must be after start time')).toBeInTheDocument();
+    expect(container.querySelector(`[data-test="${markers.SUBMIT_BTN}"]`)).toBeDisabled();
+  });
+
+  it('enables submission when the custom time range is ordered', () => {
+    const { container } = renderForm(
+      <SearchForm
+        key="time-range-valid"
+        {...defaultProps}
+        initialValues={{
+          service: 'svcA',
+          lookback: 'custom',
+          startDate: '2020-01-01',
+          startDateTime: '00:00',
+          endDate: '2020-01-02',
+          endDateTime: '00:00',
+        }}
+      />
+    );
+
+    expect(screen.queryByText('End time must be after start time')).not.toBeInTheDocument();
+    expect(container.querySelector(`[data-test="${markers.SUBMIT_BTN}"]`)).not.toBeDisabled();
+  });
+
+  it('disables the submit button and explains when min duration exceeds max duration', () => {
+    const { container } = renderForm(
+      <SearchForm
+        key="duration-range-invalid"
+        {...defaultProps}
+        initialValues={{ service: 'svcA', minDuration: '5s', maxDuration: '100ms' }}
+      />
+    );
+
+    expect(screen.getByText('Min Duration must be less than Max Duration')).toBeInTheDocument();
+    expect(container.querySelector(`[data-test="${markers.SUBMIT_BTN}"]`)).toBeDisabled();
+  });
+
+  it('accepts a min duration below the max duration', () => {
+    const { container } = renderForm(
+      <SearchForm
+        key="duration-range-valid"
+        {...defaultProps}
+        initialValues={{ service: 'svcA', minDuration: '100ms', maxDuration: '5s' }}
+      />
+    );
+
+    expect(screen.queryByText('Min Duration must be less than Max Duration')).not.toBeInTheDocument();
+    expect(container.querySelector(`[data-test="${markers.SUBMIT_BTN}"]`)).not.toBeDisabled();
+  });
+
   it('uses config.search.maxLimit', () => {
     const { container } = renderForm(<SearchForm {...defaultProps} />);
     const limitInput = container.querySelector('input[name="resultsLimit"]');
